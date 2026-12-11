@@ -1,8 +1,6 @@
 before_install:
   - sdk install java 21.0.8-zulu
   - sdk use java 21.0.8-zulu
-  - sdk install maven
 
 install:
-  - chmod 777 ./mvnw
-  - ./mvnw -s .mvn/settings.xml install -DskipTests
+  - ./gradlew publishToMavenLocal --no-daemon
