@@ -1,6 +1,7 @@
 package com.xzavier0722.mc.plugin.slimefun4.storage.adapter;
 
 import com.xzavier0722.mc.plugin.slimefun4.storage.common.DataType;
+import com.xzavier0722.mc.plugin.slimefun4.storage.common.FieldKey;
 import com.xzavier0722.mc.plugin.slimefun4.storage.common.RecordKey;
 import com.xzavier0722.mc.plugin.slimefun4.storage.common.RecordSet;
 import java.util.List;
@@ -29,4 +30,7 @@ public interface IDataSourceAdapter<T> {
     void deleteData(RecordKey key);
 
     void patch();
+
+    /** 查询指定世界的区块记录；投影应包含 {@link FieldKey#CHUNK}。 */
+    List<RecordSet> getWorldData(RecordKey projection, String worldName);
 }

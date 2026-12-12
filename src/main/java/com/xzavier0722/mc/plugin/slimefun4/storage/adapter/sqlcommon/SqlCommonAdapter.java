@@ -1,5 +1,6 @@
 package com.xzavier0722.mc.plugin.slimefun4.storage.adapter.sqlcommon;
 
+import static com.xzavier0722.mc.plugin.slimefun4.storage.adapter.sqlcommon.SqlConstants.FIELD_CHUNK;
 import static com.xzavier0722.mc.plugin.slimefun4.storage.adapter.sqlcommon.SqlConstants.FIELD_TABLE_METADATA_KEY;
 import static com.xzavier0722.mc.plugin.slimefun4.storage.adapter.sqlcommon.SqlConstants.FIELD_TABLE_METADATA_VALUE;
 import static com.xzavier0722.mc.plugin.slimefun4.storage.adapter.sqlcommon.SqlConstants.FIELD_TABLE_VERSION;
@@ -10,6 +11,7 @@ import city.norain.slimefun4.timings.entry.SQLEntry;
 import com.xzavier0722.mc.plugin.slimefun4.storage.adapter.IDataSourceAdapter;
 import com.xzavier0722.mc.plugin.slimefun4.storage.common.DataScope;
 import com.xzavier0722.mc.plugin.slimefun4.storage.common.FieldKey;
+import com.xzavier0722.mc.plugin.slimefun4.storage.common.RecordKey;
 import com.xzavier0722.mc.plugin.slimefun4.storage.common.RecordSet;
 import com.xzavier0722.mc.plugin.slimefun4.storage.patch.DatabasePatch;
 import com.xzavier0722.mc.plugin.slimefun4.storage.patch.DatabasePatchV1;
@@ -54,11 +56,16 @@ public abstract class SqlCommonAdapter<T extends ISqlCommonConfig> implements ID
     }
 
     protected List<RecordSet> executeQuery(String sql) {
+        return executeQuery(sql, new String[0]);
+    }
+
+    protected List<RecordSet> executeQuery(String sql, String... parameters) {
         var entry = new SQLEntry(sql);
         Slimefun.getSQLProfiler().recordEntry(entry);
-
         try (var conn = ds.getConnection()) {
-            return SqlUtils.execQuery(conn, sql);
+            return parameters.length == 0
+                    ? SqlUtils.execQuery(conn, sql)
+                    : SqlUtils.execWorldQuery(conn, sql, parameters);
         } catch (SQLException e) {
             throw new IllegalStateException("An exception thrown while executing sql: " + sql, e);
         } finally {
@@ -190,5 +197,14 @@ public abstract class SqlCommonAdapter<T extends ISqlCommonConfig> implements ID
         } catch (SQLException rollbackException) {
             failure.addSuppressed(rollbackException);
         }
+    }
+
+    @Override
+    public List<RecordSet> getWorldData(RecordKey projection, String worldName) {
+        var pattern = worldName.replace("!", "!!").replace("%", "!%").replace("_", "!_") + ";%";
+        var fields = SqlUtils.buildFieldStr(projection.getFields()).orElseThrow();
+        var table = mapTable(projection.getScope());
+        return executeQuery(
+                "SELECT " + fields + " FROM " + table + " WHERE " + FIELD_CHUNK + " LIKE ? ESCAPE '!'", pattern);
     }
 }
