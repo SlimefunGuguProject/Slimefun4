@@ -24,8 +24,10 @@ import com.xzavier0722.mc.plugin.slimefun4.storage.util.LocationUtils;
 import io.github.bakedlibs.dough.blocks.BlockPosition;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -507,20 +509,14 @@ public class BlockDataController extends ADataController {
 
     private SlimefunBlockData loadBlockData(Location l) {
         var lKey = LocationUtils.getLocKey(l);
-        var key = new RecordKey(DataScope.BLOCK_RECORD);
-        key.addCondition(FieldKey.LOCATION, lKey);
-        key.addField(FieldKey.SLIMEFUN_ID);
-
-        var result = getData(key);
-        var re =
-                result.isEmpty() ? null : new SlimefunBlockData(l, result.get(0).get(FieldKey.SLIMEFUN_ID));
-        if (re != null) {
-            // fix issue #935
-            SlimefunChunkData chunkData = getChunkDataCache(l, true);
-            chunkData.addBlockCacheInternal(re, false);
-            re = chunkData.getBlockCacheInternal(lKey);
+        var sfId = queryBlockId(lKey);
+        if (sfId == null) {
+            return null;
         }
-        return re;
+        // fix issue #935
+        var chunkData = getChunkDataCache(l, true);
+        chunkData.addBlockCacheInternal(new SlimefunBlockData(l, sfId), false);
+        return chunkData.getBlockCacheInternal(lKey);
     }
 
     public CompletableFuture<SlimefunBlockData> getBlockDataAsync(Location l) {
@@ -858,42 +854,72 @@ public class BlockDataController extends ADataController {
         key.addField(FieldKey.SLIMEFUN_ID);
         key.addCondition(FieldKey.CHUNK, chunkData.getKey());
 
-        getData(key).forEach(block -> {
-            var lKey = block.get(FieldKey.LOCATION);
-            var sfId = block.get(FieldKey.SLIMEFUN_ID);
-            var sfItem = SlimefunItem.getById(sfId);
-            if (sfItem == null) {
-                return;
-            }
-
-            var cache = getBlockDataFromCache(chunkData.getKey(), lKey);
-            var blockData = cache == null ? new SlimefunBlockData(LocationUtils.toLocation(lKey), sfId) : cache;
-            chunkData.addBlockCacheInternal(blockData, false);
-
-            if (sfItem.loadDataByDefault()) {
+        for (var row : getData(key)) {
+            var blockData = cacheBlockRecord(chunkData, row, row.get(FieldKey.LOCATION));
+            if (blockData != null) {
                 scheduleReadTask(() -> loadBlockData(blockData));
             }
-        });
+        }
 
         Bukkit.getPluginManager().callEvent(new SlimefunChunkDataLoadEvent(chunkData));
     }
 
     public void loadWorld(World world) {
+        checkDestroy();
         var start = System.currentTimeMillis();
         var worldName = world.getName();
         logger.log(Level.INFO, "正在加载世界 {0} 的 Slimefun 方块数据...", worldName);
-        var chunkKeys = new HashSet<String>();
-        var key = new RecordKey(DataScope.CHUNK_DATA);
-        key.addField(FieldKey.CHUNK);
-        key.addCondition(FieldKey.CHUNK, worldName + ";%");
-        getData(key, true).forEach(data -> chunkKeys.add(data.get(FieldKey.CHUNK)));
+        var chunkProjection =
+                new RecordKey(DataScope.CHUNK_DATA, Set.of(FieldKey.CHUNK, FieldKey.DATA_KEY, FieldKey.DATA_VALUE));
+        var blockProjection =
+                new RecordKey(DataScope.BLOCK_RECORD, Set.of(FieldKey.CHUNK, FieldKey.LOCATION, FieldKey.SLIMEFUN_ID));
+        var chunkRows = getWorldData(chunkProjection, worldName);
+        var blockRows = getWorldData(blockProjection, worldName);
 
-        key = new RecordKey(DataScope.BLOCK_RECORD);
-        key.addField(FieldKey.CHUNK);
-        key.addCondition(FieldKey.CHUNK, world.getName() + ";%");
-        getData(key, true).forEach(data -> chunkKeys.add(data.get(FieldKey.CHUNK)));
+        var worldPrefix = worldName + ";";
+        Set<SlimefunChunkData> chunks = new LinkedHashSet<>();
+        for (var row : chunkRows) {
+            var chunkData = getWorldChunkData(world, worldPrefix, row.get(FieldKey.CHUNK));
+            if (chunkData != null) {
+                if (chunkDataLoadMode.readCacheOnly() || !chunkData.isDataLoaded()) {
+                    cacheChunkValue(chunkData, row);
+                }
+                chunks.add(chunkData);
+            }
+        }
 
-        chunkKeys.forEach(cKey -> loadChunk(LocationUtils.toChunk(world, cKey), false, true));
+        Map<SlimefunChunkData, List<SlimefunBlockData>> eager = new HashMap<>();
+        for (var row : blockRows) {
+            var chunkData = getWorldChunkData(world, worldPrefix, row.get(FieldKey.CHUNK));
+            var locationKey = worldRecordKey(world, worldPrefix, row.get(FieldKey.LOCATION));
+            if (chunkData == null || locationKey == null) {
+                continue;
+            }
+            chunks.add(chunkData);
+            var blockData = cacheBlockRecord(chunkData, row, locationKey);
+            if (blockData != null) {
+                eager.computeIfAbsent(chunkData, ignored -> new ArrayList<>()).add(blockData);
+            }
+        }
+
+        chunks.forEach(chunkData -> chunkData.setIsDataLoaded(true));
+        for (var blocks : eager.values()) {
+            scheduleReadTask(() -> {
+                for (var data : blocks) {
+                    if (Thread.currentThread().isInterrupted()) {
+                        return;
+                    }
+                    try {
+                        if (getBlockDataFromCache(data.getLocation()) == data) {
+                            loadBlockData(data);
+                        }
+                    } catch (RuntimeException e) {
+                        logger.log(Level.WARNING, "加载方块数据失败: " + data.getKey(), e);
+                    }
+                }
+            });
+        }
+        chunks.forEach(chunkData -> Bukkit.getPluginManager().callEvent(new SlimefunChunkDataLoadEvent(chunkData)));
         logger.log(
                 Level.INFO, "世界 {0} 数据加载完成, 耗时 {1}ms", new Object[] {worldName, (System.currentTimeMillis() - start)});
     }
@@ -955,11 +981,7 @@ public class BlockDataController extends ADataController {
             if (chunkData.isDataLoaded()) {
                 return;
             }
-            getData(key)
-                    .forEach(data -> chunkData.setCacheInternal(
-                            data.get(FieldKey.DATA_KEY),
-                            DataUtils.blockDataDebase64(data.get(FieldKey.DATA_VALUE)),
-                            false));
+            getData(key).forEach(row -> cacheChunkValue(chunkData, row));
             chunkData.setIsDataLoaded(true);
         } finally {
             lock.unlock(key);
@@ -1661,5 +1683,83 @@ public class BlockDataController extends ADataController {
         } catch (Exception e) {
             Slimefun.logger().log(Level.WARNING, "迁移机器人数据时出现错误", e);
         }
+    }
+
+    @Nullable private SlimefunChunkData getWorldChunkData(World world, String worldPrefix, String storedKey) {
+        var chunkKey = worldRecordKey(world, worldPrefix, storedKey);
+        if (chunkKey == null) {
+            return null;
+        }
+        return loadedChunk.computeIfAbsent(chunkKey, key -> {
+            var start = worldPrefix.length();
+            var separator = key.indexOf(':', start);
+            var x = Integer.parseInt(key, start, separator, 10);
+            var z = Integer.parseInt(key, separator + 1, key.length(), 10);
+            return new SlimefunChunkData(key, world.getUID(), x, z);
+        });
+    }
+
+    @Nullable public String getBlockId(Location l) {
+        checkDestroy();
+        var lKey = LocationUtils.getLocKey(l);
+        var chunkData = loadedChunk.get(LocationUtils.getChunkKey(l));
+        if (chunkData != null && (chunkData.isDataLoaded() || chunkData.hasBlockCache(lKey))) {
+            var data = chunkData.getBlockCacheInternal(lKey);
+            return data == null ? null : data.getSfId();
+        }
+
+        if (Bukkit.isPrimaryThread() && l.getWorld().isChunkLoaded(l.getBlockX() >> 4, l.getBlockZ() >> 4)) {
+            var block = l.getBlock();
+            var service = Slimefun.getBlockDataService();
+            if (service.isTileEntity(block.getType())) {
+                var item =
+                        service.getBlockData(block).map(SlimefunItem::getById).orElse(null);
+                if (item != null && !(item instanceof UniversalBlock)) {
+                    return item.getId();
+                }
+            }
+        }
+        return chunkDataLoadMode.readCacheOnly() ? null : queryBlockId(lKey);
+    }
+
+    @Nullable private String queryBlockId(String locationKey) {
+        var key = new RecordKey(DataScope.BLOCK_RECORD);
+        key.addCondition(FieldKey.LOCATION, locationKey);
+        key.addField(FieldKey.SLIMEFUN_ID);
+        var result = getData(key);
+        return result.isEmpty() ? null : result.getFirst().get(FieldKey.SLIMEFUN_ID);
+    }
+
+    @Nullable private static String worldRecordKey(World world, String worldPrefix, String storedKey) {
+        if (storedKey.startsWith(worldPrefix)) {
+            return storedKey;
+        }
+        // 部分 SQL 排序规则会返回历史键的大小写变体；不能接管另一已加载世界的数据。
+        int start = worldPrefix.length();
+        if (!storedKey.regionMatches(true, 0, worldPrefix, 0, start)) {
+            return null;
+        }
+        var storedWorld = Bukkit.getWorld(storedKey.substring(0, start - 1));
+        return storedWorld == null || storedWorld.getUID().equals(world.getUID())
+                ? worldPrefix + storedKey.substring(start)
+                : null;
+    }
+
+    private static void cacheChunkValue(SlimefunChunkData chunkData, RecordSet row) {
+        chunkData.setCacheInternal(
+                row.get(FieldKey.DATA_KEY), DataUtils.blockDataDebase64(row.get(FieldKey.DATA_VALUE)), false);
+    }
+
+    @Nullable private static SlimefunBlockData cacheBlockRecord(SlimefunChunkData chunkData, RecordSet row, String locationKey) {
+        var sfId = row.get(FieldKey.SLIMEFUN_ID);
+        var item = SlimefunItem.getById(sfId);
+        if (item == null) {
+            return null;
+        }
+
+        if (!chunkData.hasBlockCache(locationKey)) {
+            chunkData.addBlockCacheInternal(new SlimefunBlockData(LocationUtils.toLocation(locationKey), sfId), false);
+        }
+        return item.loadDataByDefault() ? chunkData.getBlockCacheInternal(locationKey) : null;
     }
 }
