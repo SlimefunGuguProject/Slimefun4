@@ -31,10 +31,14 @@ public class SlimefunChunkData extends ADataContainer {
 
     @ParametersAreNonnullByDefault
     SlimefunChunkData(Chunk chunk) {
-        super(LocationUtils.getChunkKey(chunk));
-        worldId = chunk.getWorld().getUID();
-        chunkX = chunk.getX();
-        chunkZ = chunk.getZ();
+        this(LocationUtils.getChunkKey(chunk), chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
+    }
+
+    SlimefunChunkData(String key, UUID worldId, int chunkX, int chunkZ) {
+        super(key);
+        this.worldId = worldId;
+        this.chunkX = chunkX;
+        this.chunkZ = chunkZ;
         sfBlocks = new ConcurrentHashMap<>();
     }
 
