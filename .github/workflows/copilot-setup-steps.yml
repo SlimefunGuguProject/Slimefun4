@@ -32,7 +32,7 @@ jobs:
           java-version: ${{ vars.JAVA_CI_VERSION || 21 }}
           java-package: jdk
           architecture: x64
-          cache: maven
+          cache: gradle
 
-      - name: Download Dependencies
-        run: mvn -B verify --errors
+      - name: Compile sources and tests
+        run: ./gradlew --no-daemon testClasses
