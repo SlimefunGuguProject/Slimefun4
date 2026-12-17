@@ -75,6 +75,11 @@ public enum MinecraftVersion {
     MINECRAFT_26_3(26, 3, "26.3.x"),
 
     /**
+     * This constant represents Minecraft (Java Edition) Version 26.4
+     */
+    MINECRAFT_26_4(26, 4, "26.4.x"),
+
+    /**
      * This constant represents an exceptional state in which we were unable
      * to identify the Minecraft Version we are using
      */

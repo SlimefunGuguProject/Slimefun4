@@ -80,4 +80,13 @@ class TestMinecraftVersion {
         Assertions.assertFalse(MinecraftVersion.MINECRAFT_26_3.isMinecraftVersion(26, 2, 99));
         Assertions.assertFalse(MinecraftVersion.MINECRAFT_26_2.isMinecraftVersion(26, 3, 0));
     }
+
+    @Test
+    @DisplayName("Three-arg API should support 26.4.x series")
+    void testThreeArgMatches26Dot4() {
+        Assertions.assertTrue(MinecraftVersion.MINECRAFT_26_4.isMinecraftVersion(26, 4, 0));
+        Assertions.assertTrue(MinecraftVersion.MINECRAFT_26_4.isMinecraftVersion(26, 4, 99));
+        Assertions.assertFalse(MinecraftVersion.MINECRAFT_26_4.isMinecraftVersion(26, 3, 99));
+        Assertions.assertFalse(MinecraftVersion.MINECRAFT_26_3.isMinecraftVersion(26, 4, 0));
+    }
 }
