@@ -199,6 +199,32 @@ public class SqlUtils {
         }
     }
 
+    public static List<RecordSet> execWorldQuery(Connection conn, String sql, String... parameters)
+            throws SQLException {
+        try (var stmt = conn.prepareStatement(sql)) {
+            for (var i = 0; i < parameters.length; i++) {
+                stmt.setString(i + 1, parameters[i]);
+            }
+            try (var result = stmt.executeQuery()) {
+                var metaData = result.getMetaData();
+                var fields = new FieldKey[metaData.getColumnCount()];
+                for (int i = 0; i < fields.length; i++) {
+                    fields[i] = mapField(metaData.getColumnName(i + 1));
+                }
+                List<RecordSet> records = new ArrayList<>();
+                while (result.next()) {
+                    var row = new RecordSet();
+                    for (int i = 0; i < fields.length; i++) {
+                        row.put(fields[i], result.getString(i + 1));
+                    }
+                    row.readonly();
+                    records.add(row);
+                }
+                return Collections.unmodifiableList(records);
+            }
+        }
+    }
+
     public static void execSql(Connection conn, String sql) throws SQLException {
         try (var stmt = conn.createStatement()) {
             stmt.execute(sql);

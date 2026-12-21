@@ -52,7 +52,8 @@ public class BlockStorage {
      * @return the SlimefunItem's ItemStack corresponding to the block if it has one, otherwise null
      */
     @Nullable public static ItemStack retrieve(@Nonnull Block block) {
-        SlimefunItem item = check(block);
+        var data = getBlockData(block.getLocation());
+        SlimefunItem item = data == null ? null : SlimefunItem.getById(data.getSfId());
 
         if (item == null) {
             return null;
@@ -75,8 +76,12 @@ public class BlockStorage {
     }
 
     public static String getLocationInfo(Location l, String key) {
+        if ("id".equals(key)) {
+            return Slimefun.getDatabaseManager().getBlockDataController().getBlockId(l);
+        }
+
         var data = getBlockData(l);
-        return data == null ? null : "id".equals(key) ? data.getSfId() : data.getData(key);
+        return data == null ? null : data.getData(key);
     }
 
     public static void addBlockInfo(Location l, String key, String value) {

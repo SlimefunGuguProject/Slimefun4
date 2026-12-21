@@ -289,4 +289,8 @@ public abstract class ADataController {
     public final DataType getDataType() {
         return dataType;
     }
+
+    protected List<RecordSet> getWorldData(RecordKey projection, String worldName) {
+        return dataAdapter.getWorldData(projection, worldName);
+    }
 }

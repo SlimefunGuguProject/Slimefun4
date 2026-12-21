@@ -109,6 +109,17 @@ public class SqliteAdapter extends SqlCommonAdapter<SqliteConfig> {
     }
 
     @Override
+    public List<RecordSet> getWorldData(RecordKey projection, String worldName) {
+        // 在 UTF-8 数据库的 BINARY 排序下，此半开区间精确匹配世界名前缀，可使用现有 chunk 索引。
+        var fields = SqlUtils.buildFieldStr(projection.getFields()).orElseThrow();
+        var table = SqlUtils.mapTable(projection.getScope());
+        return executeQuery(
+                "SELECT " + fields + " FROM " + table + " WHERE " + FIELD_CHUNK + " >= ? AND " + FIELD_CHUNK + " < ?",
+                worldName + ";",
+                worldName + "<");
+    }
+
+    @Override
     public void deleteData(RecordKey key) {
         executeSql("DELETE FROM "
                 + SqlUtils.mapTable(key.getScope())
