@@ -66,9 +66,8 @@ public class BlockMenu extends DirtyChestMenu {
     }
 
     public BlockMenu(BlockMenuPreset preset, Location l, Inventory inv) {
-        super(preset);
-        this.location = l;
-        this.inventory = inv;
+        // Calling preset.clone() after assigning this.inventory would rebuild it and drop the contents.
+        this(preset, l, inv.getContents());
     }
 
     public void save(Location l) {
