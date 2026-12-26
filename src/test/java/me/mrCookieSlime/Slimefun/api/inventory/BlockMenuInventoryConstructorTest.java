@@ -21,8 +21,8 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.java.JavaPluginLoader;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockbukkit.mockbukkit.MockBukkit;
@@ -30,12 +30,12 @@ import org.mockbukkit.mockbukkit.MockBukkit;
 class BlockMenuInventoryConstructorTest {
 
     @TempDir
-    Path pluginDataFolder;
+    static Path pluginDataFolder;
 
-    private World world;
+    private static World world;
 
-    @BeforeEach
-    void setUp() throws Exception {
+    @BeforeAll
+    static void load() throws Exception {
         var server = MockBukkit.mock();
         world = server.addSimpleWorld("block_menu_world");
         Slimefun plugin;
@@ -44,14 +44,15 @@ class BlockMenuInventoryConstructorTest {
                     new JavaPluginLoader(server),
                     new PluginDescriptionFile(descriptor),
                     pluginDataFolder.toFile(),
-                    new File("slimefun.jar"));
+                    new File(pluginDataFolder.toFile(), "slimefun.jar"));
         }
-        setField(Slimefun.class, null, "instance", plugin);
+        var field = Slimefun.class.getDeclaredField("instance");
+        field.setAccessible(true);
+        field.set(null, plugin);
     }
 
-    @AfterEach
-    void tearDown() throws ReflectiveOperationException {
-        setField(Slimefun.class, null, "instance", null);
+    @AfterAll
+    static void unload() {
         MockBukkit.unmock();
     }
 
@@ -71,13 +72,6 @@ class BlockMenuInventoryConstructorTest {
         assertNotNull(menu.getMenuClickHandler(3));
         assertNotSame(source, menu.toInventory());
         assertTrue(preset.newInstanceCalled);
-    }
-
-    private static void setField(Class<?> clazz, Object instance, String name, Object value)
-            throws ReflectiveOperationException {
-        var field = clazz.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(instance, value);
     }
 
     private static class TestPreset extends BlockMenuPreset {
