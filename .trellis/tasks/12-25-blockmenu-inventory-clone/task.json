@@ -1,0 +1,29 @@
+{
+  "id": "blockmenu-inventory-clone",
+  "name": "blockmenu-inventory-clone",
+  "title": "修复 BlockMenu Inventory 构造函数缺失 preset 初始化",
+  "description": "让 Inventory 构造函数委托 ItemStack[] 构造函数，保留已存物品并补齐 preset.clone(this) 初始化。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "balugaq",
+  "assignee": "balugaq",
+  "createdAt": "2026-12-25",
+  "completedAt": "2026-12-25",
+  "branch": "fix/blockmenu-inventory-clone",
+  "base_branch": "master",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [
+    "src/main/java/me/mrCookieSlime/Slimefun/api/inventory/BlockMenu.java",
+    "src/test/java/me/mrCookieSlime/Slimefun/api/inventory/BlockMenuInventoryConstructorTest.java"
+  ],
+  "notes": "",
+  "meta": {}
+}
