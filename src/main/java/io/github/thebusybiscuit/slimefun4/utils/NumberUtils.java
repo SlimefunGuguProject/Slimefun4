@@ -196,7 +196,11 @@ public final class NumberUtils {
      */
     public static int getInt(@Nonnull String str, int defaultValue) {
         if (CommonPatterns.NUMERIC.matcher(str).matches()) {
-            return Integer.parseInt(str);
+            try {
+                return Integer.parseInt(str);
+            } catch (NumberFormatException e) {
+                return defaultValue;
+            }
         } else {
             return defaultValue;
         }
